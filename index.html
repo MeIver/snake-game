@@ -222,6 +222,14 @@
         };
         
         // ===== 游戏状态 =====
+        // 游戏状态枚举：统一管理运行中、暂停、结束三种状态
+        const GameState = {
+            IDLE: 'idle',      // 待开始
+            RUNNING: 'running', // 运行中
+            PAUSED: 'paused',   // 暂停
+            GAME_OVER: 'gameOver' // 游戏结束
+        };
+        
         let canvas, ctx;
         let snake = [];
         let food = {};
@@ -231,8 +239,7 @@
         let highScore = localStorage.getItem('snakeHighScore') || 0;
         let gameSpeed = CONFIG.initialSpeed;
         let gameLoop = null;
-        let isRunning = false;
-        let isPaused = false;
+        let gameState = GameState.IDLE;
         
         // ===== 初始化 =====
         function init() {
@@ -311,7 +318,7 @@
         
         // ===== 游戏逻辑 =====
         function update() {
-            if (isPaused) return;
+            if (gameState !== GameState.RUNNING) return;
             
             direction = nextDirection;
             
@@ -515,10 +522,9 @@
         
         // ===== 游戏控制 =====
         function startGame() {
-            if (isRunning) return;
+            if (gameState === GameState.RUNNING || gameState === GameState.PAUSED) return;
             
-            isRunning = true;
-            isPaused = false;
+            gameState = GameState.RUNNING;
             
             document.getElementById('startBtn').style.display = 'none';
             document.getElementById('pauseBtn').style.display = 'inline-block';
@@ -530,14 +536,14 @@
         }
         
         function pauseGame() {
-            isPaused = !isPaused;
-            
             const pauseBtn = document.getElementById('pauseBtn');
             
-            if (isPaused) {
+            if (gameState === GameState.RUNNING) {
+                gameState = GameState.PAUSED;
                 pauseBtn.textContent = '继续';
                 pauseBtn.style.background = 'linear-gradient(135deg, #00ff88, #00cc66)';
-            } else {
+            } else if (gameState === GameState.PAUSED) {
+                gameState = GameState.RUNNING;
                 pauseBtn.textContent = '暂停';
                 pauseBtn.style.background = 'linear-gradient(135deg, #ffd700, #ffaa00)';
             }
@@ -555,8 +561,7 @@
             // 停止游戏
             clearInterval(gameLoop);
             gameLoop = null;
-            isRunning = false;
-            isPaused = false;
+            gameState = GameState.IDLE;
             score = 0;
             gameSpeed = CONFIG.initialSpeed;
             
@@ -571,11 +576,14 @@
             resetSnake();
             generateFood();
             draw();
+            
+            // FIX: 重新开始后清除按钮焦点，防止空格误触发
+            document.activeElement?.blur();
         }
         
         function gameOver() {
             clearInterval(gameLoop);
-            isRunning = false;
+            gameState = GameState.GAME_OVER;
             
             // 更新最高分
             if (score > highScore) {
@@ -590,29 +598,46 @@
         }
         
         // ===== 键盘控制 =====
+        // 说明：根据游戏状态分层处理键盘输入，遵循最小改动原则
         function handleKeyPress(event) {
-            if (!isRunning) {
-                if (event.key === 'Enter' || event.key === ' ') {
-                    startGame();
+            // FIX: 游戏结束时，空格键可触发重新开始
+            if (gameState === GameState.GAME_OVER) {
+                if (event.key === ' ' || event.key === 'Enter') {
+                    resetGame();
+                    event.preventDefault();
                 }
                 return;
             }
             
+            // 游戏未开始时，空格/回车启动游戏
+            if (gameState === GameState.IDLE) {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    startGame();
+                    event.preventDefault();
+                }
+                return;
+            }
+            
+            // 运行/暂停状态下的键盘处理
             switch (event.key) {
                 case 'ArrowUp':
-                    if (direction !== 'down') nextDirection = 'up';
+                    // FIX: 暂停时禁止改变方向
+                    if (gameState !== GameState.PAUSED && direction !== 'down') nextDirection = 'up';
                     event.preventDefault();
                     break;
                 case 'ArrowDown':
-                    if (direction !== 'up') nextDirection = 'down';
+                    // FIX: 暂停时禁止改变方向
+                    if (gameState !== GameState.PAUSED && direction !== 'up') nextDirection = 'down';
                     event.preventDefault();
                     break;
                 case 'ArrowLeft':
-                    if (direction !== 'right') nextDirection = 'left';
+                    // FIX: 暂停时禁止改变方向
+                    if (gameState !== GameState.PAUSED && direction !== 'right') nextDirection = 'left';
                     event.preventDefault();
                     break;
                 case 'ArrowRight':
-                    if (direction !== 'left') nextDirection = 'right';
+                    // FIX: 暂停时禁止改变方向
+                    if (gameState !== GameState.PAUSED && direction !== 'left') nextDirection = 'right';
                     event.preventDefault();
                     break;
                 case ' ':
